@@ -1,4 +1,22 @@
+/* ============================================================================
+   Camada: MART (Consumo Analítico / BI & Reverse ETL)
+   Modelo: mart.mart_resumo_colaborador
+   Origens:
+     - stg.stg_colaboradores
+     - stg.stg_escalas
+     - mart.mart_dsr_semanal
+     - stg.stg_espelho_ponto
+   Objetivo:
+     - Consolidar os indicadores trimestrais (Jun–Ago/2025) na granularidade de
+       1 linha por colaborador ativo (40 registros).
+     - Calcular o desconto total em folha (horas faltadas + DSRs perdidos).
+     - Aplicar a Política de Consequências (régua disciplinar) para alimentar o
+       dashboard executivo e o script de Reverse ETL no Google Sheets.
+============================================================================ */
+
 CREATE OR REPLACE TABLE `mart.mart_resumo_colaborador` AS
+
+-- 1. Agrega totais de faltas, DSRs perdidos e maior sequência consecutiva de perda
 WITH consolidado_semanal AS (
   SELECT
     id_colaborador,
@@ -12,6 +30,7 @@ WITH consolidado_semanal AS (
   GROUP BY id_colaborador
 ),
 
+-- 2. Contabiliza ocorrências de emenda (faltas injustificadas às segundas e sextas)
 emendas AS (
   SELECT
     id_colaborador,
@@ -41,7 +60,7 @@ SELECT
   COALESCE(s.total_dsr_perdido, 0) AS total_dsr_perdido,
   COALESCE(s.max_dsr_perdidos_consecutivos, 0) AS max_dsr_perdidos_consecutivos,
 
-  -- Cálculo do impacto financeiro direto (horas faltadas + DSRs perdidos)
+  -- Decomposição financeira: valor-hora, diária de DSR e descontos acumulados no trimestre
   ROUND(c.salario_mensal / e.divisor_folha, 4) AS valor_hora,
   ROUND((c.salario_mensal / e.divisor_folha) * (e.jornada_semanal_horas / 6.0), 4) AS valor_diaria_dsr,
   ROUND(
@@ -58,7 +77,12 @@ SELECT
     2
   ) AS desconto_total_folha,
 
-  -- Régua formal da Política de Consequências (Jun a Ago/2025)
+  -- Régua formal da Política de Consequências (Jun a Ago/2025):
+  --   0 faltas                           -> Sem ação requerida
+  --   1 falta                            -> Alinhamento em 1-on-1
+  --   2 a 3 faltas (sem DSR consecutivo) -> Advertência Escrita
+  --   >= 4 faltas OU >= 2 DSRs seguidos  -> Suspensão Disciplinar (1 a 3 dias)
+
   CASE
     WHEN COALESCE(s.total_faltas_injustificadas, 0) = 0
       THEN 'Sem ação requerida'
@@ -69,6 +93,8 @@ SELECT
       THEN 'Advertência Escrita'
     ELSE 'Alinhamento em 1-on-1'
   END AS acao_disciplinar_recomendada,
+
+  -- Timestamp de processamento gravado na planilha operacional pelo Reverse ETL
   CURRENT_DATETIME('America/Sao_Paulo') AS data_ultimo_processamento
 FROM `stg.stg_colaboradores` c
 LEFT JOIN `stg.stg_colaboradores` g

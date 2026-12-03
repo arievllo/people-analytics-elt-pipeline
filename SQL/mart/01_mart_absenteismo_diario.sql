@@ -1,3 +1,5 @@
+-- Tabela fato diária particionada e clusterizada para consumo rápido no Looker Studio
+-- Alimenta séries temporais, filtros por departamento/gestor e mapa de calor de emendas (Seg/Sex)
 CREATE OR REPLACE TABLE `mart.mart_absenteismo_diario`
 PARTITION BY data_registro
 CLUSTER BY departamento, id_colaborador AS
