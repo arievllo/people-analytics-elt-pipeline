@@ -1,3 +1,14 @@
+"""Camada RAW — Extração e carga bruta (Google Sheets -> BigQuery).
+
+Decisões de arquitetura:
+- Schema-on-write flexível: todas as colunas de origem são carregadas como STRING
+  para evitar falhas de tipagem na ingestão (ex.: salários com texto livre ou
+  datas em formatos mistos), delegando a sanitização para a camada SQL (stg).
+- Idempotência: utiliza WRITE_TRUNCATE para garantir que reexecuções não
+  gerem duplicidade na camada raw.
+- Rastreabilidade: injeta metadados de auditoria (_ingested_at e _source_sheet).
+"""
+
 from datetime import datetime, timezone
 import os
 from dotenv import load_dotenv
@@ -8,6 +19,7 @@ import pandas as pd
 
 load_dotenv()
 
+# Escopos restritos a leitura no Google Sheets e escrita no BigQuery (principio do menor privilegio)
 SCOPES = [
     "https://www.googleapis.com/auth/spreadsheets.readonly",
     "https://www.googleapis.com/auth/drive.readonly",
@@ -15,6 +27,7 @@ SCOPES = [
 ]
 
 
+# Inicializa e autentica os clientes do Google Sheets e BigQuery via SA.
 def get_clients():
   creds_path = os.getenv(
       "GOOGLE_APPLICATION_CREDENTIALS", "config/credentials.json"
@@ -28,14 +41,14 @@ def get_clients():
   )
   return gc, bq
 
-
+# Garante a existencia do dataset de destino no BigQuery antes da carga.
 def ensure_dataset(bq: bigquery.Client, dataset_id: str):
   full_id = f"{bq.project}.{dataset_id}"
   dataset = bigquery.Dataset(full_id)
   dataset.location = os.getenv("GCP_LOCATION", "southamerica-east1")
   bq.create_dataset(dataset, exists_ok=True)
 
-
+# Extrai uma aba do Google Sheets como DF textual com metadados de auditoria.
 def extract_sheet_as_raw_df(
     gc: gspread.Client, spreadsheet_id: str, worksheet_name: str
 ) -> pd.DataFrame:
@@ -58,7 +71,7 @@ def extract_sheet_as_raw_df(
   df["_source_sheet"] = ws.title
   return df
 
-
+# Carrega o DF na camada raw via JSON, impondo tipagem STRING nas colunas brutas.
 def load_raw_table(
     bq: bigquery.Client, df: pd.DataFrame, dataset_id: str, table_name: str
 ):
@@ -69,6 +82,7 @@ def load_raw_table(
       if col != "_ingested_at"
   ] + [bigquery.SchemaField("_ingested_at", "TIMESTAMP")]
 
+  # Uso de load_table_from_json evita dependência nativa de pyarrow e preserva strings vazias
   records = df.to_dict(orient="records")
 
   job_config = bigquery.LoadJobConfig(
@@ -80,12 +94,13 @@ def load_raw_table(
   print(f"[RAW] {table_id}: {len(records)} registros carregados.")
 
 
+# Orquestra a extração de todas as planilhas operacionais para o dataset raw.
 def run():
   gc, bq = get_clients()
   raw_dataset = os.getenv("BQ_DATASET_RAW", "raw")
   ensure_dataset(bq, raw_dataset)
 
-  # (env_var_id, nome_aba_esperado, nome_tabela_raw_bq)
+  # Mapeamento: (env_var_id, nome_aba_esperado, nome_tabela_raw_bq)
   sources = [
       ("SHEET_ID_COLABORADORES", "base_colaboradores", "base_colaboradores"),
       ("SHEET_ID_ESCALAS", "escalas", "escalas"),
