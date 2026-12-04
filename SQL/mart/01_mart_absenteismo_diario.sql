@@ -13,8 +13,7 @@
 
 
 CREATE OR REPLACE TABLE `mart.mart_absenteismo_diario`
-PARTITION BY data_registro
-CLUSTER BY departamento, id_colaborador AS
+AS
 SELECT
   p.data_registro,
   FORMAT_DATE('%Y-%m', p.data_registro) AS ano_mes, -- Eixo temporal para evolução mensal no BI
