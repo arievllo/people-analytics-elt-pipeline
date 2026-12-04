@@ -215,7 +215,7 @@ Toda regra de limpeza e negócio reside em SQL versionado, ordenado numericament
 
 O painel analítico está conectado diretamente às tabelas da camada `mart` no BigQuery e foi estruturado em três visões para apoiar a diretoria e os BPs de RH:
 
-* **Link Público do Relatório:** [Acessar Dashboard no Looker Studio](<LINK_DO_LOOKER>)
+* **Link Público do Relatório:** [Acessar Dashboard no Looker Studio](https://datastudio.google.com/reporting/0862e0a0-7377-4e2a-add8-2ec219e5f126)
 
 ### Visão Executiva & Impacto Financeiro
 ![Visão Executiva e Impacto Financeiro](docs/images/01_visao_executiva.png)
