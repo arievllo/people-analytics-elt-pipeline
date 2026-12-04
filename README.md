@@ -55,7 +55,7 @@ flowchart TD
     S_COL --> S_PON
     S_ESC --> S_PON
 
-    S_PON --> M_DIA["mart.mart_absenteismo_diario<br/>Fato Particionada + Emendas Seg/Sex"]
+    S_PON --> M_DIA["mart.mart_absenteismo_diario<br/>Tabela Fato Diária + Emendas Seg/Sex"]
     S_COL --> M_DIA
 
     S_PON --> M_DSR["mart.mart_dsr_semanal<br/>Ciclos Seg–Dom + Gaps-and-Islands"]
@@ -102,7 +102,7 @@ flowchart TD
 ## 2. Estrutura do Repositório
 
 ```text
-people-analytics-elt-pipeline//
+people-analytics-elt-pipeline/
 ├── config/
 │   └── credentials.json                 # Credencial Service Account GCP (ignorada no Git)
 ├── SQL/
@@ -111,7 +111,7 @@ people-analytics-elt-pipeline//
 │   │   ├── 02_stg_colaboradores.sql     # Deduplicação, filtro de ativos, salários e escalas
 │   │   └── 03_stg_espelho_ponto.sql     # Deduplicação diária, sanitização e status do dia
 │   └── mart/
-│       ├── 01_mart_absenteismo_diario.sql   # Tabela fato particionada/clusterizada para BI
+│       ├── 01_mart_absenteismo_diario.sql   # Tabela fato diária granularizada para BI
 │       ├── 02_mart_dsr_semanal.sql          # Apuração semanal de DSR e sequências consecutivas
 │       └── 03_mart_resumo_colaborador.sql   # Consolidação financeira e régua disciplinar
 ├── src/
@@ -137,7 +137,7 @@ people-analytics-elt-pipeline//
 Toda regra de limpeza e negócio reside em SQL versionado, ordenado numericamente (`01_`, `02_`, `03_`) e executado de forma síncrona (`job.result()`):
 * **Camada `stg`:** Higieniza strings, converte separadores decimais (`8,8` → `8.8`), trata datas mistas (`DD/MM/YYYY` e `YYYY-MM-DD`) e aplica as premissas de qualidade de dados.
 * **Camada `mart`:**
-  * `mart_absenteismo_diario`: Particionada por `data_registro` e clusterizada por `departamento, id_colaborador` para reduzir leitura de bytes e acelerar filtros no Looker Studio.
+  * `mart_absenteismo_diario`: Tabela fato diária enriquecida com dimensões organizacionais, gestor e indicador de emenda (`is_emenda_seg_sex`) para consumo no Looker Studio (sem particionamento físico por data histórica para evitar expiração automática no BigQuery Sandbox).
   * `mart_dsr_semanal`: Agrupa batidas em semanas fechadas (`DATE_TRUNC(..., WEEK(MONDAY))`) e utiliza a técnica de **gaps-and-islands** (`DATE_DIFF - ROW_NUMBER()`) para detectar sequências ininterruptas de semanas com perda de DSR.
   * `mart_resumo_colaborador`: Consolida as métricas trimestrais dos 40 colaboradores ativos, calcula o desconto financeiro exato ($\text{Valor Hora} = \frac{\text{Salário}}{\text{Divisor}}$ e $\text{Diária DSR} = \text{Valor Hora} \times \frac{\text{Jornada Semanal}}{6}$) e classifica cada colaborador na régua disciplinar.
 
@@ -170,8 +170,8 @@ Toda regra de limpeza e negócio reside em SQL versionado, ordenado numericament
 * **Impacto Financeiro Total em Folha:** **R$ 10.226,29** (somando desconto direto das horas faltadas + reflexo dos DSRs perdidos).
 * **Aplicação da Régua Disciplinar:**
   * **7** colaboradores enquadrados em **Suspensão Disciplinar (1 a 3 dias)** (tanto por acúmulo de $\ge 4$ faltas quanto pelo gatilho de $\ge 2$ semanas consecutivas perdendo DSR).
-  * **3** colaborador em **Advertência Escrita**.
-  * **2** colaboradores em **Alinhamento em 1-on-1**.
+  * **3** colaboradores em **Advertência Escrita**.
+  * **0** colaboradores em **Alinhamento em 1-on-1**.
   * **30** colaboradores em **Sem ação requerida**.
 
 ---
