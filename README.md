@@ -209,3 +209,19 @@ Toda regra de limpeza e negócio reside em SQL versionado, ordenado numericament
    python src/02_run_transformations.py
    python src/03_reverse_etl_sheets.py
    ```
+---
+
+## 7. Dashboard Executivo (Looker Studio)
+
+O painel analítico está conectado diretamente às tabelas da camada `mart` no BigQuery e foi estruturado em três visões para apoiar a diretoria e os BPs de RH:
+
+* **Link Público do Relatório:** [Acessar Dashboard no Looker Studio](<LINK_DO_LOOKER>)
+
+### Visão Executiva & Impacto Financeiro
+![Visão Executiva e Impacto Financeiro](docs/images/01_visao_executiva.png)
+
+### Padrões Temporais & Comportamento de Emendas (Seg/Sex)
+![Padrões Temporais e Emendas](docs/images/02_padroes_temporais.png)
+
+### Auditoria de DSR (Lei 605/1949) & Recorrência Disciplinar
+![Auditoria de DSR e Régua Disciplinar](docs/images/03_auditoria_dsr.png)
